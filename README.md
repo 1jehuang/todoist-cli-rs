@@ -2,6 +2,17 @@
 
 A small Rust CLI for the Todoist REST API.
 
+## Features
+
+- list projects
+- list tasks
+- show a task
+- create a task
+- complete a task
+- delete a task
+- JSON output for scripting
+- `--base-url` support for local/mock API testing
+
 ## Build
 
 ```bash
@@ -51,6 +62,6 @@ todoist tasks delete TASK_ID
 todoist --json tasks ls --filter 'today'
 ```
 
-## Testing with a mock server
+## Development
 
 The CLI supports `--base-url` so it can be tested against a local fake Todoist API.

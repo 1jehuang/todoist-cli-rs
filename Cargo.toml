@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "A small Todoist CLI built in Rust"
 license = "MIT"
-repository = ""
+repository = "https://github.com/1jehuang/todoist-cli-rs"
 
 [[bin]]
 name = "todoist"
