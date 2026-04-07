@@ -5,7 +5,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 const DEFAULT_TOKEN_ENV: &str = "TODOIST_API_TOKEN";
-const DEFAULT_BASE_URL: &str = "https://api.todoist.com/rest/v2";
+const DEFAULT_BASE_URL: &str = "https://api.todoist.com/api/v1";
 
 #[derive(Parser, Debug)]
 #[command(name = "todoist")]
@@ -161,6 +161,14 @@ impl TodoistClient {
         decode_json(response).await
     }
 
+    async fn get_all<T>(&self, path: &str, query: &[(&str, String)]) -> Result<Vec<T>>
+    where
+        T: DeserializeOwned,
+    {
+        let response: PaginatedResponse<T> = self.get(path, query).await?;
+        Ok(response.results)
+    }
+
     async fn post<B, T>(&self, path: &str, body: &B) -> Result<T>
     where
         B: Serialize + ?Sized,
@@ -202,6 +210,13 @@ impl TodoistClient {
     fn url(&self, path: &str) -> String {
         format!("{}/{}", self.base_url, path.trim_start_matches('/'))
     }
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+struct PaginatedResponse<T> {
+    results: Vec<T>,
+    #[serde(default)]
+    next_cursor: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -291,7 +306,7 @@ async fn main() -> Result<()> {
 
     match cli.command {
         Command::Projects(ProjectCommand::List) => {
-            let mut projects: Vec<Project> = client.get("projects", &[]).await?;
+            let mut projects = client.get_all::<Project>("projects", &[]).await?;
             projects.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
             if cli.json {
                 print_json(&projects)?;
@@ -304,8 +319,14 @@ async fn main() -> Result<()> {
                 Some(project_ref) => Some(resolve_project_ref(&client, project_ref).await?.id),
                 None => None,
             };
-            let query = build_task_list_query(&args, project_id);
-            let tasks: Vec<Task> = client.get("tasks", &query).await?;
+            let tasks = if let Some(filter) = args.filter.as_ref() {
+                client
+                    .get_all::<Task>("tasks/filter", &[("query", filter.clone())])
+                    .await?
+            } else {
+                let query = build_task_list_query(&args, project_id);
+                client.get_all::<Task>("tasks", &query).await?
+            };
             if cli.json {
                 print_json(&tasks)?;
             } else {
@@ -399,7 +420,7 @@ fn build_task_list_query(
 }
 
 async fn resolve_project_ref(client: &TodoistClient, project_ref: &str) -> Result<Project> {
-    let projects: Vec<Project> = client.get("projects", &[]).await?;
+    let projects = client.get_all::<Project>("projects", &[]).await?;
     find_project(&projects, project_ref)
         .cloned()
         .ok_or_else(|| anyhow::anyhow!("project not found: {project_ref}"))
@@ -408,7 +429,7 @@ async fn resolve_project_ref(client: &TodoistClient, project_ref: &str) -> Resul
 async fn list_projects_by_id(
     client: &TodoistClient,
 ) -> Result<std::collections::HashMap<String, Project>> {
-    let projects: Vec<Project> = client.get("projects", &[]).await?;
+    let projects = client.get_all::<Project>("projects", &[]).await?;
     Ok(projects
         .into_iter()
         .map(|project| (project.id.clone(), project))
